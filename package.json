@@ -1,0 +1,28 @@
+{
+  "name": "ezmysql",
+  "productName": "EZmysql",
+  "version": "0.1.0",
+  "description": "Transforma teu PC num servidor MySQL com um clique.",
+  "main": "src/main.js",
+  "author": "Caio Damasceno de Carvalho",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/backend.test.js",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "mysql2": "^3.11.0"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.caiodamasceno.ezmysql",
+    "productName": "EZmysql",
+    "files": ["src/**/*", "renderer/**/*", "package.json"],
+    "win": { "target": "nsis" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>EZmysql</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo">EZ</div>
+      <span class="brand-name">mysql</span>
+    </div>
+    <div id="status" class="status"></div>
+    <div class="top-right">
+      <div class="mode" id="mode">
+        <button data-mode="simples">Simples</button>
+        <button data-mode="dev">Dev</button>
+      </div>
+      <button id="power" class="power" title="Ligar / desligar"></button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav id="side" class="side"></nav>
+    <main id="main" class="main"></main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toasts" class="toasts"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
