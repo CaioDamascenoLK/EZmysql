@@ -78,6 +78,17 @@ fs.rmSync(base, { recursive: true, force: true });
     assert.equal(r.results[0].rows.length, 0);
     step('console SQL com uma e várias instruções');
 
+    // usuário "de outros PCs" + usuário anônimo = Access denied com senha certa. O app tem que resolver.
+    await db.createUser({ name: 'remoto', password: 'outrasenha1', host: '%', db: 'loja', level: 'editar' });
+    await db.q("CREATE USER ''@'localhost'");
+    await assert.rejects(mysql.createConnection({ host: '127.0.0.1', port: server.config.port, user: 'remoto', password: 'outrasenha1' }), /Access denied/);
+    await db.close();
+    await server.restart();
+    const c3 = await mysql.createConnection({ host: '127.0.0.1', port: server.config.port, user: 'remoto', password: 'outrasenha1' });
+    await c3.end();
+    await db.dropUser('remoto', '%');
+    step('usuário anônimo é removido ao ligar (senão "De outros PCs" falha no próprio PC)');
+
     await db.dropUser('amigo', 'localhost');
     await db.dropTable('loja', 'produtos');
     await db.dropDatabase('loja');

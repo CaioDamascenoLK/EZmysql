@@ -501,7 +501,7 @@ async function viewUsers() {
       h('div', { class: 'row', style: 'flex-wrap:nowrap' }, pass,
         h('button', { class: 'btn', title: 'Gerar outra', onclick: () => (pass.value = randomPassword()) }, '🎲'),
         h('button', { class: 'btn', title: 'Copiar', onclick: () => copy(pass.value) }, '📋')),
-      h('div', { class: 'hint' }, 'Copia e guarda ela! Depois não dá pra ver de novo, só trocar.')),
+      h('div', { class: 'hint' }, 'Essa é a senha do usuário que tu vai criar agora. Depois de criar, copia ela no aviso azul lá em cima.')),
     h('div', { class: 'field' }, h('label', {}, 'Pode mexer em qual banco?'), dbSel),
     h('div', { class: 'field' }, h('label', {}, 'O que ele pode fazer?'), choiceGroup('level', [
       ['ler', 'Só ver', 'Lê os dados'],
@@ -553,7 +553,8 @@ async function viewUsers() {
     h('h1', {}, 'Usuários'),
     h('p', { class: 'sub' }, 'Cada projeto ou pessoa ganha seu login, com acesso só ao que precisa.'),
     created ? h('div', { class: 'note', style: 'margin-bottom:18px' },
-      `Pronto! Usuário "${created.name}" com a senha `, h('b', {}, created.password), '. ',
+      `Pronto! Usuário "${created.name}" criado com a senha `, h('b', { style: 'font-family:Consolas,monospace;font-size:15px' }, created.password), ' ',
+      h('button', { class: 'btn sm', onclick: () => copy(created.password) }, '📋 Copiar senha'), ' ',
       h('button', { class: 'btn sm', onclick: () => go('connect', { connectUser: created.name, connectDb: created.db === '*' ? null : created.db, connectPass: created.password }) }, 'Ver como conectar →')) : '',
     h('div', { class: 'two' }, list, form)
   );

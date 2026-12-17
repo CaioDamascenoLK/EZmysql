@@ -265,6 +265,7 @@ class ServerManager extends EventEmitter {
       // sobrou um servidor nosso ligado de outra vez? então adota ele
       if (this.config.rootPasswordSet && (await this._canConnect())) {
         this.log('O servidor já estava ligado, reconectei nele.');
+        await this._removeAnonymousUsers();
         this._setState('running');
         if (this.config.upnp) await this._openUpnp();
         return this.getState();
@@ -309,6 +310,7 @@ class ServerManager extends EventEmitter {
         if (!exited) proc.kill();
         throw new Error('O servidor não ligou. Olha os logs pra ver o motivo.');
       }
+      await this._removeAnonymousUsers();
       this._setState('running');
       this.log('Servidor online!');
       if (this.config.upnp) await this._openUpnp();
@@ -316,6 +318,23 @@ class ServerManager extends EventEmitter {
     } catch (e) {
       this._setState('error', e.message);
       throw e;
+    }
+  }
+
+  // O MariaDB pode nascer com usuários anônimos (sem nome). Além de ser brecha de segurança,
+  // eles "roubam" o login de quem conecta pelo localhost com usuário criado pra '%'
+  // (dá "Access denied" mesmo com a senha certa). Então some com eles.
+  async _removeAnonymousUsers() {
+    let c;
+    try {
+      c = await mysql.createConnection({ ...this.connOptions(), connectTimeout: 3000 });
+      const [rows] = await c.query("SELECT Host FROM mysql.user WHERE User = ''");
+      for (const r of rows) await c.query('DROP USER ?@?', ['', r.Host]);
+      if (rows.length) this.log(`Removi ${rows.length} usuário(s) anônimo(s) (brecha de segurança do MariaDB).`);
+    } catch (e) {
+      this.log('Não consegui conferir usuários anônimos: ' + e.message);
+    } finally {
+      if (c) await c.end().catch(() => {});
     }
   }
 
