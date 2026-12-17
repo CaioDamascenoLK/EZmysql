@@ -1,7 +1,7 @@
 {
   "name": "ezmysql",
   "productName": "EZmysql",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Transforma teu PC num servidor MySQL com um clique.",
   "main": "src/main.js",
   "author": "Caio Damasceno de Carvalho",
