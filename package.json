@@ -9,7 +9,10 @@
   "scripts": {
     "start": "electron .",
     "test": "node test/backend.test.js",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win",
+    "release": "npm version patch -m \"v%s\" && git push --follow-tags",
+    "release:minor": "npm version minor -m \"v%s\" && git push --follow-tags",
+    "release:major": "npm version major -m \"v%s\" && git push --follow-tags"
   },
   "dependencies": {
     "mysql2": "^3.11.0"
@@ -21,8 +24,30 @@
   "build": {
     "appId": "com.caiodamasceno.ezmysql",
     "productName": "EZmysql",
-    "files": ["src/**/*", "renderer/**/*", "package.json"],
-    "win": { "target": "nsis" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+    "files": [
+      "src/**/*",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "EZmysql-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "CaioDamascenoLK",
+        "repo": "EZmysql",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CaioDamascenoLK/EZmysql.git"
   }
 }

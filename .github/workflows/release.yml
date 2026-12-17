@@ -1,0 +1,45 @@
+# Robô de release do EZmysql
+# Quando chega uma tag tipo v0.2.0, ele testa, gera o instalador do Windows e publica a release.
+# Pra lançar versão nova: npm run release   (ou release:minor / release:major)
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar MariaDB
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mariadb-server
+          sudo systemctl stop mariadb || true
+      - run: npm ci --ignore-scripts
+      - run: npm test
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Gerar instalador e publicar release
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
