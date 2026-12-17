@@ -67,12 +67,6 @@ test/
 
 ## Lançar versão nova
 
-Tem um robô (GitHub Actions) que faz a release sozinho. É só rodar:
+Tem um robô (GitHub Actions) que cuida disso sozinho. É só mudar o `version` no `package.json` e dar push no `main`.
 
-```bash
-npm run release         # 0.1.0 -> 0.1.1 (correção)
-npm run release:minor   # 0.1.0 -> 0.2.0 (coisa nova)
-npm run release:major   # 0.1.0 -> 1.0.0 (mudança grande)
-```
-
-Isso sobe a versão no `package.json`, cria a tag e dá push. Aí o robô roda os testes, gera o instalador `EZmysql-Setup-x.y.z.exe` e publica na aba Releases do GitHub.
+A cada push ele roda os testes. Se a versão do `package.json` ainda não tem release, ele cria a tag, gera o instalador `EZmysql-Setup-x.y.z.exe` e publica na aba Releases. Se a versão já foi lançada, ele só testa.

@@ -1,13 +1,13 @@
 # Robô de release do EZmysql
-# Quando chega uma tag tipo v0.2.0, ele testa, gera o instalador do Windows e publica a release.
-# Pra lançar versão nova: npm run release   (ou release:minor / release:major)
+# A cada push no main: roda os testes. Se a versão do package.json ainda não tem release,
+# ele mesmo cria a tag, gera o instalador do Windows e publica. Ninguém precisa rodar comando.
 
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
-    branches: [main]   # no main só roda os testes
   workflow_dispatch:
 
 permissions:
@@ -16,6 +16,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      release: ${{ steps.check.outputs.release }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,10 +41,24 @@ jobs:
           echo "Trava do MariaDB removida"
       - run: npm ci --ignore-scripts
       - run: npm test
+      - name: Essa versão já foi lançada?
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$VERSION já tem release, nada pra lançar."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$VERSION é nova, bora lançar!"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
 
   windows:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.test.outputs.release == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
