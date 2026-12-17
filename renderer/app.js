@@ -584,16 +584,20 @@ async function viewConnect() {
       ['URL de conexão', `mysql://${encodeURIComponent(user)}:${encodeURIComponent(p)}@${host}:${port}/${db}`]
     ];
     fill(out,
-      user === 'root' ? h('div', { class: 'note warn' }, 'Tu tá usando o root, que manda em tudo. Pra projetos de verdade, cria um usuário próprio em "Usuários".') : '',
+      user === 'root' && host !== '127.0.0.1'
+        ? h('div', { class: 'note err' }, 'O root só consegue entrar deste PC, por segurança. Pra conectar de outro PC, cria um usuário marcado como "De outros PCs também" em "Usuários".')
+        : user === 'root' ? h('div', { class: 'note warn' }, 'Tu tá usando o root, que manda em tudo. Pra projetos de verdade, cria um usuário próprio em "Usuários".') : '',
       p === 'SUA_SENHA' ? h('div', { class: 'note' }, 'Troca SUA_SENHA pela senha que tu criou pra esse usuário.') : '',
       snippets.map(([t, code]) => h('div', {}, h('h4', {}, t), h('pre', { class: 'code' }, code, h('button', { class: 'btn sm copy', onclick: () => copy(code) }, 'Copiar'))))
     );
   };
   const sel = (label, opts, key) => h('div', { class: 'field', style: 'flex:1;min-width:160px' }, h('label', {}, label),
-    h('select', { class: 'input', onchange: (e) => { st[key] = e.target.value; draw(); } }, opts.map(([v, l]) => h('option', { value: v, selected: v === st[key] }, l))));
+    h('select', { class: 'input', onchange: (e) => { st[key] = e.target.value; if (key === 'host') S.connectHost = st.host; draw(); } }, opts.map(([v, l]) => h('option', { value: v, selected: v === st[key] }, l))));
 
   const hosts = [['127.0.0.1', 'Deste PC (127.0.0.1)']];
-  if (s.network && s.lanIp) hosts.push([s.lanIp, `Outro PC na rede (${s.lanIp})`]);
+  if (s.upnp && s.upnp.status === 'open') hosts.push([s.upnp.externalIp, `Rede principal da casa (${s.upnp.externalIp})`]);
+  if (s.network) for (const i of s.lanIps || []) hosts.push([i.address, `Mesma rede deste PC (${i.address})`]);
+  if (S.connectHost && hosts.some((x) => x[0] === S.connectHost)) st.host = S.connectHost;
   draw();
   return h('div', {},
     h('h1', {}, 'Como conectar'),
@@ -657,6 +661,28 @@ async function viewLogs() {
   return h('div', {}, h('h1', {}, 'Logs'), h('p', { class: 'sub' }, 'O que o MariaDB tá falando.'), pre);
 }
 
+async function busyCall(method, arg, okMsg) {
+  S.busy = true; render();
+  try { S.server = await safe(() => call(method, arg), okMsg); } catch {}
+  S.busy = false; await refreshState(); render();
+}
+
+function upnpRow(s) {
+  const u = s.upnp || { status: 'off' };
+  let desc;
+  if (!u.enabled) desc = 'Pede pro teu roteador abrir a porta, pra PCs ligados no modem principal ou em outro roteador também entrarem. Útil quando o PC tá atrás de um segundo roteador.';
+  else if (u.status === 'opening') desc = 'Conversando com o roteador...';
+  else if (u.status === 'open') desc = h('span', {}, 'Aberto! PCs da rede principal entram por ', h('code', { style: 'color:var(--green)' }, `${u.externalIp}:${s.port}`), '. A porta fecha sozinha quando tu desliga o servidor.');
+  else if (u.status === 'error') desc = h('span', { style: 'color:#ffc0c0' }, u.error, u.publicIp ? '' : ' Confere se o UPnP tá ligado no painel do roteador.');
+  else desc = 'Vai abrir assim que o servidor ligar.';
+  return h('div', { class: 'user' },
+    h('div', { style: 'flex:1' }, h('b', {}, 'Abrir pro resto da casa (UPnP) '), u.status === 'open' ? h('span', { class: 'chip green' }, 'aberto') : '',
+      h('div', { class: 'sub', style: 'margin:4px 0 0' }, desc)),
+    u.enabled && u.status === 'error' && !u.publicIp ? h('button', { class: 'btn sm', onclick: () => busyCall('retryUpnp') }, 'Tentar de novo') : '',
+    h('input', { type: 'checkbox', checked: !!u.enabled, disabled: S.busy, onchange: (e) => busyCall('setUpnp', e.target.checked, e.target.checked ? null : 'Porta fechada no roteador') })
+  );
+}
+
 function viewConfig() {
   const s = S.server;
   const port = h('input', { class: 'input', style: 'width:120px', value: s.port, type: 'number' });
@@ -669,14 +695,18 @@ function viewConfig() {
       h('div', { class: 'user' },
         h('div', { style: 'flex:1' }, h('b', {}, 'Aceitar conexões da rede'),
           h('div', { class: 'sub', style: 'margin:4px 0 0' }, s.network
-            ? `Ligado. Outros PCs entram por ${s.lanIp || 'teu IP'}:${s.port}. Só usuários marcados como "De outros PCs" conseguem.`
+            ? h('span', {}, 'Ligado. PCs na mesma rede que este entram por ',
+                (s.lanIps || []).map((i, n) => h('span', {}, n ? ' ou ' : '', h('code', {}, `${i.address}:${s.port}`), dev() ? ` (${i.name})` : '')),
+                '. Só usuários marcados como "De outros PCs" conseguem.')
             : 'Desligado. Só programas deste PC conseguem usar o banco (mais seguro).')),
-        h('input', { type: 'checkbox', checked: s.network, onchange: async (e) => {
-          S.busy = true; render();
-          try { S.server = await safe(() => call('setNetwork', e.target.checked), e.target.checked ? 'Agora aceita conexões da rede' : 'Só deste PC agora'); } catch {}
-          S.busy = false; await refreshState(); render();
-        } })
+        h('input', { type: 'checkbox', checked: s.network, disabled: S.busy, onchange: (e) => busyCall('setNetwork', e.target.checked, e.target.checked ? 'Agora aceita conexões da rede' : 'Só deste PC agora') })
       ),
+      upnpRow(s),
+      s.platform === 'win32' && s.network ? h('div', { class: 'user' },
+        h('div', { style: 'flex:1' }, h('b', {}, 'Firewall do Windows'),
+          h('div', { class: 'sub', style: 'margin:4px 0 0' }, 'Se outro PC não conseguir conectar, quase sempre é o firewall. Esse botão libera a porta (o Windows vai pedir permissão).')),
+        h('button', { class: 'btn', onclick: () => busyCall('allowFirewall', undefined, 'Firewall liberado!') }, '🛡 Liberar porta')
+      ) : '',
       h('div', { class: 'user' },
         h('div', { style: 'flex:1' }, h('b', {}, 'Porta'), h('div', { class: 'sub', style: 'margin:4px 0 0' }, 'A padrão do MySQL é 3306. Só muda se der conflito.')),
         port,
@@ -741,7 +771,7 @@ window.ez.on('state', async (s) => {
   if (was !== s.state) {
     if (s.state === 'running') await refreshDbs();
     render();
-  }
+  } else if (['config', 'connect'].includes(S.view)) render(); // ex: UPnP abriu/falhou
 });
 window.ez.on('log', (l) => {
   S.logs.push(l);

@@ -9,6 +9,7 @@ const os = require('os');
 const crypto = require('crypto');
 const EventEmitter = require('events');
 const mysql = require('mysql2/promise');
+const { Upnp, localIps } = require('./upnp');
 
 const IS_WIN = process.platform === 'win32';
 const MARIADB_VERSION = '11.4.9'; // LTS
@@ -59,6 +60,9 @@ class ServerManager extends EventEmitter {
     this.proc = null;
     this.state = 'stopped'; // stopped | starting | running | stopping | error
     this.logs = [];
+    this.upnp = new Upnp();
+    this.upnpState = { status: 'off' }; // off | opening | open | error
+    this.renewTimer = null;
   }
 
   // ---------- config ----------
@@ -67,6 +71,7 @@ class ServerManager extends EventEmitter {
       port: 3306,
       rootPassword: crypto.randomBytes(12).toString('base64url'),
       network: false,
+      upnp: false,
       binDir: null,
       initialized: false,
       rootPasswordSet: false
@@ -261,6 +266,7 @@ class ServerManager extends EventEmitter {
       if (this.config.rootPasswordSet && (await this._canConnect())) {
         this.log('O servidor já estava ligado, reconectei nele.');
         this._setState('running');
+        if (this.config.upnp) await this._openUpnp();
         return this.getState();
       }
 
@@ -305,6 +311,7 @@ class ServerManager extends EventEmitter {
       }
       this._setState('running');
       this.log('Servidor online!');
+      if (this.config.upnp) await this._openUpnp();
       return this.getState();
     } catch (e) {
       this._setState('error', e.message);
@@ -334,6 +341,7 @@ class ServerManager extends EventEmitter {
   async stop() {
     if (this.state === 'stopped') return this.getState();
     this._setState('stopping');
+    await this._closeUpnp();
     this.log('Desligando...');
     try {
       const c = await mysql.createConnection({ ...this.connOptions(), connectTimeout: 2000 });
@@ -375,18 +383,88 @@ class ServerManager extends EventEmitter {
     const wasRunning = this.state === 'running';
     if (wasRunning) await this.stop();
     this.config.network = !!on;
+    if (!on) this.config.upnp = false;
     this._saveConfig();
     if (wasRunning) await this.start();
     return this.getState();
   }
 
   lanIp() {
-    for (const list of Object.values(os.networkInterfaces())) {
-      for (const i of list || []) {
-        if (i.family === 'IPv4' && !i.internal) return i.address;
+    const ips = localIps();
+    return ips.length ? ips[0].address : null;
+  }
+
+  // ---------- UPnP: abrir a porta no roteador ----------
+  async _openUpnp() {
+    clearTimeout(this.renewTimer);
+    this.upnpState = { status: 'opening' };
+    this.emit('state', this.getState());
+    this.log('Pedindo pro roteador abrir a porta (UPnP)...');
+    try {
+      const r = await this.upnp.open(this.config.port);
+      this.upnpState = { status: 'open', ...r };
+      this.log(`Porta ${this.config.port} aberta no roteador. Outros PCs entram por ${r.externalIp}:${this.config.port}`);
+      if (r.lease) {
+        // renova antes de vencer
+        this.renewTimer = setTimeout(() => this.state === 'running' && this._openUpnp(), (r.lease - 300) * 1000);
       }
+    } catch (e) {
+      this.upnp.reset();
+      this.upnpState = { status: 'error', error: e.message, publicIp: !!e.publicIp };
+      this.log('UPnP: ' + e.message);
     }
-    return null;
+    this.emit('state', this.getState());
+  }
+
+  async _closeUpnp() {
+    clearTimeout(this.renewTimer);
+    if (this.upnpState.status !== 'open') {
+      this.upnpState = { status: 'off' };
+      return;
+    }
+    try {
+      await this.upnp.close();
+      this.log('Porta fechada no roteador.');
+    } catch (e) {
+      this.log('Não consegui fechar a porta no roteador: ' + e.message);
+    }
+    this.upnpState = { status: 'off' };
+  }
+
+  async setUpnp(on) {
+    on = !!on;
+    if (on && !this.config.network) await this.setNetwork(true); // precisa aceitar conexões de fora do PC
+    this.config.upnp = on;
+    this._saveConfig();
+    if (this.state === 'running') {
+      if (on) await this._openUpnp();
+      else await this._closeUpnp();
+    }
+    return this.getState();
+  }
+
+  async retryUpnp() {
+    if (this.config.upnp && this.state === 'running') {
+      this.upnp.reset();
+      await this._openUpnp();
+    }
+    return this.getState();
+  }
+
+  // ---------- firewall do Windows ----------
+  async allowFirewall() {
+    if (!IS_WIN) throw new Error('Isso é só pro Windows.');
+    const port = this.config.port;
+    const netsh = `advfirewall firewall add rule name="EZmysql (porta ${port})" dir=in action=allow protocol=TCP localport=${port} profile=private,domain`;
+    // pede permissão de admin (aquela janelinha do Windows)
+    const ps = `Start-Process -FilePath netsh -ArgumentList '${netsh.replace(/'/g, "''")}' -Verb RunAs -Wait -WindowStyle Hidden`;
+    try {
+      await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
+    } catch {
+      throw new Error('O Windows não deixou (talvez tu tenha clicado em "Não" na janela de permissão).');
+    }
+    this.log(`Firewall do Windows liberado pra porta ${port} (redes privadas).`);
+    return this.getState();
   }
 
   getState() {
@@ -400,6 +478,8 @@ class ServerManager extends EventEmitter {
       port: this.config.port,
       network: this.config.network,
       lanIp: this.lanIp(),
+      lanIps: localIps(),
+      upnp: { enabled: this.config.upnp, ...this.upnpState },
       rootPassword: this.config.rootPassword,
       binDir: this.findBinDir(),
       dataDir: this.paths.data

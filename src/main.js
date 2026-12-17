@@ -55,6 +55,12 @@ const api = {
     await db.close();
     return server.setNetwork(on);
   },
+  setUpnp: async (on) => {
+    if (!on || !server.config.network) await db.close();
+    return server.setUpnp(on);
+  },
+  retryUpnp: () => server.retryUpnp(),
+  allowFirewall: () => server.allowFirewall(),
   openDataFolder: () => shell.openPath(server.paths.data),
 
   listDatabases: () => db.listDatabases(),

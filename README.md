@@ -12,7 +12,9 @@ Por baixo dos panos ele usa o **MariaDB** (o MySQL de código aberto, compatíve
 - **Usuários com permissão fácil**: "Só ver", "Ver e editar" ou "Tudo", só deste PC ou da rede
 - **Como conectar**: código pronto pra copiar (.env, Node, PHP, Python, Java, URL)
 - **Modo Dev**: console SQL, logs do servidor, senha do root, tipos reais das colunas
-- **Acesso pela rede** com um toggle
+- **Acesso pela rede** com um toggle, mostrando todos os IPs do PC
+- **Abrir pro resto da casa (UPnP)**: pede pro roteador abrir a porta sozinho, pra quando o PC tá atrás de um segundo roteador (double NAT). Fecha a porta quando o servidor desliga. Se o roteador estiver direto na internet, ele se recusa a abrir, pra não expor o banco pro mundo
+- **Liberar o firewall do Windows** com um botão
 
 ## Rodando
 
@@ -35,7 +37,9 @@ npm run dist
 npm test
 ```
 
-Liga um MariaDB de verdade numa pasta temporária e testa banco, tabela, linhas, usuários (inclusive se o "Só ver" realmente não consegue escrever), console SQL e liga/desliga.
+O `test/upnp.test.js` sobe um roteador UPnP falso e testa abrir/fechar porta, roteador que não aceita porta permanente e a trava de segurança.
+
+O backend liga um MariaDB de verdade numa pasta temporária e testa banco, tabela, linhas, usuários (inclusive se o "Só ver" realmente não consegue escrever), console SQL e liga/desliga.
 
 ## Onde ficam as coisas
 
