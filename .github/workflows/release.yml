@@ -7,6 +7,7 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: [main]   # no main só roda os testes
   workflow_dispatch:
 
 permissions:
@@ -28,15 +29,19 @@ jobs:
           sudo systemctl stop mariadb || true
           # o AppArmor do Ubuntu só deixa o MariaDB gravar em /var/lib/mysql;
           # o teste usa uma pasta própria, então tira essa trava aqui no robô
-          for p in /etc/apparmor.d/usr.sbin.mariadbd /etc/apparmor.d/usr.sbin.mysqld; do
-            if [ -f "$p" ]; then sudo apparmor_parser -R "$p" || true; fi
+          for name in mariadbd mysqld /usr/sbin/mariadbd /usr/sbin/mysqld; do
+            echo -n "$name" | sudo tee /sys/kernel/security/apparmor/.remove >/dev/null 2>&1 || true
           done
-          sudo aa-status 2>/dev/null | grep -i -E "maria|mysql" || echo "nenhuma trava do MariaDB ativa"
+          if sudo aa-status 2>/dev/null | grep -q -E "mariadbd|mysqld"; then
+            echo "A trava do MariaDB continua ativa:"; sudo aa-status | grep -E "mariadbd|mysqld"; exit 1
+          fi
+          echo "Trava do MariaDB removida"
       - run: npm ci --ignore-scripts
       - run: npm test
 
   windows:
     needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
