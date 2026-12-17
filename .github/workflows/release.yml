@@ -26,6 +26,12 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q mariadb-server
           sudo systemctl stop mariadb || true
+          # o AppArmor do Ubuntu só deixa o MariaDB gravar em /var/lib/mysql;
+          # o teste usa uma pasta própria, então tira essa trava aqui no robô
+          for p in /etc/apparmor.d/usr.sbin.mariadbd /etc/apparmor.d/usr.sbin.mysqld; do
+            if [ -f "$p" ]; then sudo apparmor_parser -R "$p" || true; fi
+          done
+          sudo aa-status 2>/dev/null | grep -i -E "maria|mysql" || echo "nenhuma trava do MariaDB ativa"
       - run: npm ci --ignore-scripts
       - run: npm test
 
